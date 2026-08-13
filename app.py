@@ -2,24 +2,35 @@ import urllib.parse
 import pandas as pd
 import streamlit as st
 
-st.set_page_config(page_title="FACA SEU PEDIDO 🍰", layout="centered")
+# 2. CABEÇALHO COM LOGO À ESQUERDA E TÍTULO
+col_logo, col_titulo = st.columns([1, 5])
 
-st.title("FAÇA SEU PEDIDO 🍰")
+with col_logo:
+    # width= define o tamanho da logo
+    st.image("logo.png", width=250)
 
-# INFORMACOES FIXAS DA VENDEDORA
-NUMERO_VENDEDORA = "5511974286547"  # Insira o numero real com DDD
-CHAVE_PIX = "119.742.865-47 (CPF) - Gabriele Gonçalves Generoso > Mercado Pago"  # Insira a chave PIX
-ENDERECO_RETIRADA = (
-    "SQ 19 QUADRA 10 LOTE 50 - CENTRO > CIDADE OCIDENTAL  **Descendo a rua do posto de Gasolina"  # Endereco de retirada
-)
+with col_titulo:
+    st.title("Sabor Paulista")
 
-# LINKS CSV EXPORTADOS DA PLANILHA DO GOOGLE
+
+# 1. INICIALIZA A SACOLA/CARRINHO NA MEMÓRIA DA SESSÃO
+if "carrinho" not in st.session_state:
+    st.session_state.carrinho = []
+
+# LINKS CSV EXPORTADOS DA PLANILHA DO GOOGLE (ABAS: BOLOS, CALDAS E BAIRROS)
 URL_BOLOS_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQb3YXvzp4_Vi1DEexX6Gugozl4WLxik3bWtJuTS2wsbhTk_D3cgsbGr_nGTsXTA95fsYBmTaa_Xecj/pub?gid=0&single=true&output=csv"
 URL_CALDAS_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQb3YXvzp4_Vi1DEexX6Gugozl4WLxik3bWtJuTS2wsbhTk_D3cgsbGr_nGTsXTA95fsYBmTaa_Xecj/pub?gid=1291588605&single=true&output=csv"
 URL_BAIRROS_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQb3YXvzp4_Vi1DEexX6Gugozl4WLxik3bWtJuTS2wsbhTk_D3cgsbGr_nGTsXTA95fsYBmTaa_Xecj/pub?gid=1025588921&single=true&output=csv"
 
+# INFORMAÇÕES FIXAS DA VENDEDORA
+NUMERO_VENDEDORA = "5511974286547"  # Insira o número real com DDD
+CHAVE_PIX = "(11)974286547 (CELULAR) - Gabriele Gonçalves Generoso > Mercado Pago"
+ENDERECO_RETIRADA = (
+    "SQ 19 QUADRA 10 LOTE 50 - CENTRO > CIDADE OCIDENTAL (Descendo a rua do posto de gasolina)"
+)
 
-# FUNCAO PARA CARREGAR BOLOS E BAIRROS (QUE TEM PRECO / VALOR)
+
+# FUNÇÕES DE LEITURA DAS PLANILHAS
 @st.cache_data(ttl=60)
 def carregar_dados_planilha(url, col_nome, col_valor):
     try:
@@ -28,7 +39,6 @@ def carregar_dados_planilha(url, col_nome, col_valor):
         df["STATUS"] = df["STATUS"].astype(str).str.strip().str.upper()
 
         df_disponivel = df[df["STATUS"] == "DISPONIVEL"].copy()
-
         df_disponivel[col_valor] = (
             df_disponivel[col_valor]
             .astype(str)
@@ -36,15 +46,13 @@ def carregar_dados_planilha(url, col_nome, col_valor):
             .astype(float)
         )
 
-        dicionario = dict(
+        return dict(
             zip(df_disponivel[col_nome], df_disponivel[col_valor])
         )
-        return dicionario
     except Exception:
         return {}
 
 
-# FUNCAO ESPECIFICA PARA CALDAS GRATUITAS (LE APENAS 'CALDA' E 'STATUS')
 @st.cache_data(ttl=60)
 def carregar_caldas_gratuitas(url):
     try:
@@ -53,49 +61,99 @@ def carregar_caldas_gratuitas(url):
         df["STATUS"] = df["STATUS"].astype(str).str.strip().str.upper()
 
         df_disponivel = df[df["STATUS"] == "DISPONIVEL"]
-
-        # Define valor 0.0 para todas as caldas sem precisar da coluna de preco
-        dicionario_caldas = {
-            calda: 0.0 for calda in df_disponivel["SABOR"].tolist()
-        }
-        return dicionario_caldas
+        return df_disponivel["SABOR"].tolist()
     except Exception:
-        return {}
+        return []
 
 
-# BUSCA OS DADOS ATUALIZADOS DAS 3 ABAS
+# CARREGAMENTO DOS DADOS (SEM CONFIGURAÇÃO)
 dict_bolos = carregar_dados_planilha(URL_BOLOS_CSV, "SABOR", "PRECO")
-dict_caldas = carregar_caldas_gratuitas(URL_CALDAS_CSV)  # <--- USA A NOVA FUNCAO
+lista_caldas = carregar_caldas_gratuitas(URL_CALDAS_CSV)
 dict_bairros = carregar_dados_planilha(URL_BAIRROS_CSV, "BAIRRO", "VALOR")
 
+# CABEÇALHO DO APP
+st.header("FAÇA SEU PEDIDO 🍰")
 st.info(f"🔑 **CHAVE PIX:** {CHAVE_PIX}")
 
-# 1. SELECAO DO BOLO E DA CALDA
-if dict_bolos:
-    sabor_selecionado = st.selectbox(
-        "Escolha o sabor do bolo:",
-        options=list(dict_bolos.keys()),
-        format_func=lambda x: f"{x} - R$ {dict_bolos[x]:.2f}".replace(".", ","),
-    )
+# --- SEÇÃO 1: MONTAGEM E ADIÇÃO DE PRODUTOS ---
+st.subheader("1. Escolha seus bolos e caldas")
+
+if dict_bolos and lista_caldas:
+    col_bolo, col_calda, col_qtd = st.columns([2, 2, 1])
+
+    with col_bolo:
+        sabor_sel = st.selectbox(
+            "Sabor do Bolo:",
+            options=list(dict_bolos.keys()),
+            format_func=lambda x: f"{x} (R$ {dict_bolos[x]:.2f})".replace(
+                ".", ","
+            ),
+        )
+
+    with col_calda:
+        # A calda é escolhida obrigatoriamente para cada unidade de bolo do lote
+        calda_sel = st.selectbox("Calda para este bolo:", options=lista_caldas)
+
+    with col_qtd:
+        qtd_sel = st.number_input(
+            "Qtd:", min_value=1, max_value=10, value=1, step=1
+        )
+
+    if st.button("➕ Adicionar à Sacola"):
+        preco_unitario = float(dict_bolos.get(sabor_sel, 0.0))
+        item = {
+            "sabor": sabor_sel,
+            "calda": calda_sel,
+            "quantidade": qtd_sel,
+            "preco_unitario": preco_unitario,
+            "subtotal": preco_unitario * qtd_sel,
+        }
+        st.session_state.carrinho.append(item)
+        st.toast(
+            f"{qtd_sel}x {sabor_sel} com calda de {calda_sel} adicionado à sacola! 🎉"
+        )
 else:
-    sabor_selecionado = st.selectbox(
-        "Escolha o sabor do bolo:", ["ERRO AO CARREGAR BOLOS"]
+    st.error(
+        "Erro ao carregar cardápio da planilha. Verifique a disponibilidade dos produtos."
     )
 
-if dict_caldas:
-    calda_selecionada = st.selectbox(
-        "Escolha a calda:", options=list(dict_caldas.keys())
+# --- SEÇÃO 2: RESUMO DA SACOLA ---
+st.markdown("---")
+st.subheader("🛍️ Sua Sacola de Pedidos")
+
+total_bolos = 0.0
+
+if len(st.session_state.carrinho) == 0:
+    st.caption(
+        "Sua sacola está vazia. Escolha um bolo e calda acima para começar!"
     )
 else:
-    calda_selecionada = st.selectbox(
-        "Escolha a calda:", ["ERRO AO CARREGAR CALDAS"]
-    )
+    for idx, item in enumerate(st.session_state.carrinho):
+        col_txt, col_btn = st.columns([4, 1])
+        with col_txt:
+            st.write(
+                f"**{item['quantidade']}x {item['sabor']}** (Calda: {item['calda']}) — **R$ {item['subtotal']:.2f}**".replace(
+                    ".", ","
+                )
+            )
+        with col_btn:
+            if st.button("❌", key=f"del_{idx}"):
+                st.session_state.carrinho.pop(idx)
+                st.rerun()
 
-# 2. MODO DE ENTREGA OU RETIRADA
-entrega = st.radio("Forma de recebimento:", ["Retirada no local", "Entrega"])
+        total_bolos += item["subtotal"]
+
+# --- SEÇÃO 3: FORMA DE RECEBIMENTO E PAGAMENTO ---
+st.markdown("---")
+st.subheader("2. Forma de Pagamento")
+
+entrega = st.radio(
+    "Como deseja receber seu pedido?", ["Retirada no local", "Entrega"]
+)
 
 bairro_selecionado = ""
-endereco_cliente = ""
+rua_numero = ""
+ponto_referencia = ""
 valor_frete = 0.0
 
 if entrega == "Entrega":
@@ -108,57 +166,66 @@ if entrega == "Entrega":
             ),
         )
         valor_frete = float(dict_bairros.get(bairro_selecionado, 0.0))
-    else:
-        st.error("Nenhum bairro disponível para entrega no momento.")
 
-    endereco_cliente = st.text_input(
-        "Rua, Número e Ponto de Referência:",
-        placeholder="Ex: Rua 02, Quadra 10, Lote 15 - Próximo à padaria",
-        key="input_endereco",
+    rua_numero = st.text_input("Rua e Número da Residência:", key="input_rua")
+    ponto_referencia = st.text_input(
+        "Ponto de Referência (Opcional):", key="input_ref"
     )
+
+    # ALERTA VISUAL DE LOCALIZAÇÃO DO GPS
+    st.warning(
+        "📍 **Aviso Importante para Entrega:**\n\n"
+        "Após clicar no botão de enviar para o WhatsApp, lembre-se de enviar a sua **Localização Atual/Fixada** (no ícone de clipe 📎 da conversa) para ajudar o entregador!"
+    )
+
 else:
-    st.warning(f"📍 **Endereço para retirada:** {ENDERECO_RETIRADA}")
+    st.info(f"📍 **Endereço para retirada:** {ENDERECO_RETIRADA}")
 
 pagamento = st.selectbox(
-    "Forma de pagamento:", ["PIX", "Cartão na entrega", "Dinheiro"]
+    "Forma de pagamento:", ["PIX", "Cartão", "Dinheiro"]
 )
 
-# 3. CALCULO DO VALOR TOTAL
-preco_bolo = float(dict_bolos.get(sabor_selecionado, 0.0))
-preco_calda = float(dict_caldas.get(calda_selecionada, 0.0))
-valor_total = preco_bolo + preco_calda + valor_frete
-
-# RESUMO NA TELA
-st.markdown("---")
-if entrega == "Entrega":
-    st.caption(
-        f"Bolo: R$ {preco_bolo:.2f} | Calda: Grátis | Frete ({bairro_selecionado}): R$ {valor_frete:.2f}".replace(
-            ".", ","
-        )
-    )
-st.subheader(f"💰 **Total do Pedido:** R$ {valor_total:.2f}".replace(".", ","))
+# TOTAL GERAL E BOTÃO DE FINALIZAR
+valor_total_final = total_bolos + valor_frete
+st.subheader(
+    f"💰 **Total Geral:** R$ {valor_total_final:.2f}".replace(".", ",")
+)
 
 btn_enviar = st.button("Gerar Pedido 📲")
 
-# 4. ENVIO DO PEDIDO VIA WHATSAPP
+# --- PROCESSAMENTO E ENVIO PARA O WHATSAPP ---
 if btn_enviar:
-    if entrega == "Entrega" and not endereco_cliente.strip():
-        st.error("Por favor, preencha o endereço de entrega antes de enviar!")
+    if len(st.session_state.carrinho) == 0:
+        st.error(
+            "Sua sacola está vazia! Adicione pelo menos um bolo para continuar."
+        )
+    elif entrega == "Entrega" and not rua_numero.strip():
+        st.error(
+            "Por favor, informe a Rua e o Número da sua residência para a entrega!"
+        )
     else:
-        if entrega == "Retirada no local":
-            texto_endereco = f"Retirada no local ({ENDERECO_RETIRADA})"
+        # Endereço formatado
+        if entrega == "Entrega":
+            texto_endereco = f"{rua_numero.strip()} - Bairro: {bairro_selecionado}"
+            if ponto_referencia.strip():
+                texto_endereco += f" (Ref: {ponto_referencia.strip()})"
         else:
-            texto_endereco = (
-                f"{endereco_cliente.strip()} - Bairro: {bairro_selecionado}"
+            texto_endereco = f"Retirada no local ({ENDERECO_RETIRADA})"
+
+        # Montagem do resumo detalhado de produtos + caldas
+        resumo_itens = ""
+        for it in st.session_state.carrinho:
+            resumo_itens += f"• {it['quantidade']}x {it['sabor']} | Calda: {it['calda']} - R$ {it['subtotal']:.2f}\n".replace(
+                ".", ","
             )
 
+        # Formatação final da mensagem
         mensagem = (
             f"🚨 *NOVO PEDIDO DE BOLO* 🚨\n\n"
-            f"🎂 *Bolo:* {sabor_selecionado} (R$ {preco_bolo:.2f})\n"
-            f"🍫 *Calda:* {calda_selecionada} (Grátis)\n"
-            f"🛵 *Frete ({bairro_selecionado if entrega == 'Entrega' else 'Retirada'}):* R$ {valor_frete:.2f}\n"
-            f"💰 *TOTAL:* R$ {valor_total:.2f}\n\n"
-            f"📦 *Modo:* {entrega}\n"
+            f"📋 *ITENS DO PEDIDO:*\n{resumo_itens}\n"
+            f"🛵 *Frete:* R$ {valor_frete:.2f}\n"
+            f"💰 *TOTAL FINAL:* R$ {valor_total_final:.2f}\n\n"
+            f"📦 *Modalidade:* {entrega}\n"
             f"📍 *Endereço:* {texto_endereco}\n"
             f"💳 *Pagamento:* {pagamento}\n"
         ).replace(".", ",")
@@ -166,7 +233,8 @@ if btn_enviar:
         if pagamento == "PIX":
             mensagem += f"🔑 *Chave PIX:* {CHAVE_PIX}\n"
 
-        mensagem += "\nAguardando confirmação do pedido!"
+        if entrega == "Entrega":
+            mensagem += "\n📍 *Por favor, envie sua localização atual aqui no WhatsApp logo em seguida para agilizar a entrega!*"
 
         mensagem_codificada = urllib.parse.quote(mensagem)
         link_whatsapp = f"https://api.whatsapp.com/send?phone={NUMERO_VENDEDORA}&text={mensagem_codificada}"

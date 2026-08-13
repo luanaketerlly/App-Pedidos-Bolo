@@ -1,0 +1,6 @@
+[theme]
+primaryColor = "#D81B60"          # Cor dos botões e destaques (ex: rosa/vinho)
+backgroundColor = "#FFE4E1"       # Cor de fundo principal da página (ex: bege/creme bem claro)
+secondaryBackgroundColor = "#F4EDDA" # Cor de fundo dos cards, menus e caixas de seleção
+textColor = "#333333"             # Cor do texto principal (cinza escuro/preto)
+font = "sans serif"               # Fonte do texto
